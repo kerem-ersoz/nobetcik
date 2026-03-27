@@ -87,6 +87,13 @@ async def delete_shift_template(
     template = await session.get(ShiftTemplate, template_id)
     if not template:
         raise HTTPException(status_code=404, detail="Shift template not found")
-    await session.delete(template)
-    await session.commit()
+    try:
+        await session.delete(template)
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Bu nöbet tipi mevcut çizelgelerde kullanılıyor ve silinemez",
+        )
     record_audit(request, "delete", "shift_templates", str(template_id))
