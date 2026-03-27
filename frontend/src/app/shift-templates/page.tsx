@@ -112,11 +112,16 @@ export default function ShiftTemplatesPage() {
               </CardHeader>
               <CardContent className="space-y-2 text-sm">
                 {t.description && <p className="text-muted-foreground">{t.description}</p>}
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 flex-wrap">
                   <span>Gerekli: <strong>{t.required_count}</strong></span>
                   <Badge variant={t.is_night ? "default" : "secondary"}>
                     {t.is_night ? "Gece" : "Gündüz"}
                   </Badge>
+                  {t.min_seniority > 0 && (
+                    <Badge variant="outline" className="text-xs">
+                      Min. Kıdem: {t.min_seniority}
+                    </Badge>
+                  )}
                 </div>
                 {t.required_tags?.length > 0 && (
                   <div className="flex gap-1 flex-wrap">
@@ -184,6 +189,7 @@ function ShiftTemplateForm({
           .split(",")
           .map((t) => t.trim())
           .filter(Boolean),
+        min_seniority: Number(fd.get("min_seniority")) || 0,
       })
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Hata oluştu")
@@ -227,6 +233,17 @@ function ShiftTemplateForm({
           name="required_tags"
           defaultValue={initial?.required_tags?.join(", ") ?? ""}
         />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="min_seniority">Minimum kıdem yılı</Label>
+        <Input
+          id="min_seniority"
+          name="min_seniority"
+          type="number"
+          defaultValue={initial?.min_seniority ?? 0}
+          min={0}
+        />
+        <p className="text-xs text-muted-foreground">Bu değerin altındaki doktorlar bu nöbete atanamaz (0 = kısıtlama yok)</p>
       </div>
       <Button className="w-full" disabled={loading} onClick={handleClick}>
         {loading ? "Kaydediliyor..." : initial ? "Güncelle" : "Kaydet"}

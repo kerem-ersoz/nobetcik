@@ -23,6 +23,7 @@ class ShiftTypeInfo:
     is_night: bool = False
     required_count: int = 1
     required_tags: set[str] = field(default_factory=set)
+    min_seniority: int = 0
 
 
 @dataclass

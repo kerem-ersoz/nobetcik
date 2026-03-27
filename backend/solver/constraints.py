@@ -77,6 +77,20 @@ def skill_coverage(
 
 
 @register_constraint(kind="hard")
+def min_seniority(
+    model: cp_model.CpModel, x: dict, context: SolverContext
+) -> None:
+    """Doctors below the shift's min_seniority cannot be assigned to that shift."""
+    for s in context.shift_types:
+        if s.min_seniority <= 0:
+            continue
+        for d in context.doctors:
+            if d.seniority < s.min_seniority:
+                for day in context.days:
+                    model.add(x[(d.id, day, s.id)] == 0)
+
+
+@register_constraint(kind="hard")
 def no_back_to_back(
     model: cp_model.CpModel, x: dict, context: SolverContext
 ) -> None:

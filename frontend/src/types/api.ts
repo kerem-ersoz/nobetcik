@@ -65,6 +65,7 @@ export interface ShiftTemplate {
   is_night: boolean
   required_count: number
   required_tags: string[]
+  min_seniority: number
   config: Record<string, unknown>
   created_at: string
 }
@@ -75,6 +76,7 @@ export interface ShiftTemplateCreate {
   is_night?: boolean
   required_count?: number
   required_tags?: string[]
+  min_seniority?: number
   config?: Record<string, unknown>
 }
 
@@ -84,6 +86,7 @@ export interface ShiftTemplateUpdate {
   is_night?: boolean
   required_count?: number
   required_tags?: string[]
+  min_seniority?: number
   config?: Record<string, unknown>
 }
 

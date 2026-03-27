@@ -173,7 +173,7 @@ function GenerateForm({ onClose }: { onClose: () => void }) {
           {!isDone && <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />}
           <p className="mt-2 text-sm font-medium">
             {latest?.stage === "queued" && "Sırada bekleniyor..."}
-            {latest?.stage === "solving" && `Çözülüyor... ${latest.progress ? `${Math.round(latest.progress * 100)}%` : ""}`}
+            {latest?.stage === "solving" && "Çözülüyor..."}
             {latest?.stage === "complete" && "Tamamlandı!"}
             {latest?.stage === "failed" && `Hata: ${latest.message}`}
           </p>

@@ -21,6 +21,9 @@ async def create_shift_template(
     request: Request,
     session: AsyncSession = Depends(get_session),
 ) -> ShiftTemplate:
+    config = body.config or {}
+    if body.min_seniority:
+        config["min_seniority"] = body.min_seniority
     template = ShiftTemplate(
         org_id=uuid.UUID(user.org_id),
         name=body.name,
@@ -28,7 +31,7 @@ async def create_shift_template(
         is_night=body.is_night,
         required_count=body.required_count,
         required_tags=body.required_tags,
-        config=body.config,
+        config=config if config else None,
     )
     session.add(template)
     await session.commit()
@@ -59,6 +62,12 @@ async def update_shift_template(
     if not template:
         raise HTTPException(status_code=404, detail="Shift template not found")
     update_data = body.model_dump(exclude_unset=True)
+    # Persist min_seniority into config JSONB
+    if "min_seniority" in update_data:
+        ms = update_data.pop("min_seniority")
+        cfg = dict(template.config or {})
+        cfg["min_seniority"] = ms
+        update_data["config"] = cfg
     for field, value in update_data.items():
         setattr(template, field, value)
     await session.commit()

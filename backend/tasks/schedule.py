@@ -121,6 +121,7 @@ def _load_solver_context(
             is_night=t.is_night,
             required_count=t.required_count,
             required_tags=set(t.required_tags) if t.required_tags else set(),
+            min_seniority=(t.config or {}).get("min_seniority", 0),
         )
         for t in templates
     ]
