@@ -1,0 +1,7 @@
+[
+  {
+    "page": "http://localhost:3000/",
+    "type": "network",
+    "message": "Failed: GET http://localhost:3000/schedules/?_rsc=vusbg — net::ERR_ABORTED"
+  }
+]

@@ -1,0 +1,7 @@
+[
+  {
+    "page": "doctors",
+    "type": "error",
+    "message": "No doctor rows loaded — data fetch may have failed"
+  }
+]

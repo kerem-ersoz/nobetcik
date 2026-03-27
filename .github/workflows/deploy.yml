@@ -1,0 +1,189 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  BACKEND_IMAGE: ghcr.io/${{ github.repository }}/backend
+  FRONTEND_IMAGE: ghcr.io/${{ github.repository }}/frontend
+  AZURE_RESOURCE_GROUP: rg-nobetcik
+  AZURE_LOCATION: westeurope
+  CONTAINER_APP_ENV: cae-nobetcik
+  API_APP_NAME: ca-nobetcik-api
+  WORKER_APP_NAME: ca-nobetcik-worker
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-backend:
+    name: Build & Push Backend
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.meta.outputs.tags }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.BACKEND_IMAGE }}
+          tags: |
+            type=sha,prefix=
+            type=raw,value=latest
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile.prod
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  build-frontend:
+    name: Build & Push Frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.FRONTEND_IMAGE }}
+          tags: |
+            type=sha,prefix=
+            type=raw,value=latest
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile.prod
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL }}
+            NEXT_PUBLIC_B2C_CLIENT_ID=${{ vars.NEXT_PUBLIC_B2C_CLIENT_ID }}
+            NEXT_PUBLIC_REDIRECT_URI=${{ vars.NEXT_PUBLIC_REDIRECT_URI }}
+
+  deploy-api:
+    name: Deploy API
+    needs: build-backend
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Deploy API Container App
+        uses: azure/container-apps-deploy-action@v2
+        with:
+          resourceGroup: ${{ env.AZURE_RESOURCE_GROUP }}
+          containerAppName: ${{ env.API_APP_NAME }}
+          containerAppEnvironment: ${{ env.CONTAINER_APP_ENV }}
+          location: ${{ env.AZURE_LOCATION }}
+          imageToDeploy: ${{ env.BACKEND_IMAGE }}:latest
+          registryUrl: ${{ env.REGISTRY }}
+          registryUsername: ${{ github.actor }}
+          registryPassword: ${{ secrets.GITHUB_TOKEN }}
+          targetPort: 8000
+          ingress: external
+          environmentVariables: >-
+            APP_ENV=production
+            DATABASE_URL=secretref:database-url
+            REDIS_URL=secretref:redis-url
+            B2C_TENANT_NAME=secretref:b2c-tenant-name
+            B2C_SIGNIN_POLICY=B2C_1_signin
+            B2C_API_CLIENT_ID=secretref:b2c-api-client-id
+            B2C_GRAPH_CLIENT_ID=secretref:b2c-graph-client-id
+            B2C_GRAPH_CLIENT_SECRET=secretref:b2c-graph-client-secret
+            B2C_TENANT_ID=secretref:b2c-tenant-id
+            B2C_EXTENSIONS_APP_ID=secretref:b2c-extensions-app-id
+
+  deploy-worker:
+    name: Deploy Worker
+    needs: build-backend
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Deploy Worker Container App
+        uses: azure/container-apps-deploy-action@v2
+        with:
+          resourceGroup: ${{ env.AZURE_RESOURCE_GROUP }}
+          containerAppName: ${{ env.WORKER_APP_NAME }}
+          containerAppEnvironment: ${{ env.CONTAINER_APP_ENV }}
+          location: ${{ env.AZURE_LOCATION }}
+          imageToDeploy: ${{ env.BACKEND_IMAGE }}:latest
+          registryUrl: ${{ env.REGISTRY }}
+          registryUsername: ${{ github.actor }}
+          registryPassword: ${{ secrets.GITHUB_TOKEN }}
+          targetPort: 8000
+          ingress: disabled
+          environmentVariables: >-
+            APP_ENV=production
+            DATABASE_URL=secretref:database-url
+            REDIS_URL=secretref:redis-url
+
+  deploy-frontend:
+    name: Deploy Frontend
+    needs: build-frontend
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Deploy to Static Web Apps
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.SWA_DEPLOY_TOKEN }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          app_location: /frontend/out
+          skip_app_build: true
+
+  post-deploy:
+    name: Post-deploy Checks
+    needs: [deploy-api, deploy-worker, deploy-frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Health check
+        run: |
+          for i in $(seq 1 30); do
+            STATUS=$(curl -sf -o /dev/null -w "%{http_code}" "${{ vars.API_BASE_URL }}/health" || echo "000")
+            if [ "$STATUS" = "200" ]; then
+              echo "API is healthy"
+              exit 0
+            fi
+            echo "Waiting for API... (attempt $i, status: $STATUS)"
+            sleep 10
+          done
+          echo "API health check failed"
+          exit 1

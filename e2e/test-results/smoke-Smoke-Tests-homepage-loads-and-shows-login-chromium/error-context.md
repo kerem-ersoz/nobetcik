@@ -1,0 +1,69 @@
+# Page snapshot
+
+```yaml
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - complementary [ref=e3]:
+      - generic [ref=e4]:
+        - generic [ref=e5]:
+          - img [ref=e6]
+          - generic [ref=e10]: Nobetçik
+        - separator [ref=e11]
+        - navigation [ref=e13]:
+          - link "Çizelgeler" [ref=e14] [cursor=pointer]:
+            - /url: /schedules/
+            - img [ref=e15]
+            - text: Çizelgeler
+          - link "Uygunluk" [ref=e17] [cursor=pointer]:
+            - /url: /availability/
+            - img [ref=e18]
+            - text: Uygunluk
+          - link "Doktorlar" [ref=e21] [cursor=pointer]:
+            - /url: /doctors/
+            - img [ref=e22]
+            - text: Doktorlar
+          - link "Nöbet Tipleri" [ref=e27] [cursor=pointer]:
+            - /url: /shift-templates/
+            - img [ref=e28]
+            - text: Nöbet Tipleri
+          - link "Tatiller" [ref=e31] [cursor=pointer]:
+            - /url: /holidays/
+            - img [ref=e32]
+            - text: Tatiller
+          - link "Adalet" [ref=e34] [cursor=pointer]:
+            - /url: /fairness/
+            - img [ref=e35]
+            - text: Adalet
+          - link "Davetler" [ref=e37] [cursor=pointer]:
+            - /url: /invitations/
+            - img [ref=e38]
+            - text: Davetler
+        - separator [ref=e41]
+        - generic [ref=e42]:
+          - generic [ref=e43]:
+            - paragraph [ref=e44]: Dr. Admin (Org A)
+            - paragraph [ref=e45]: admin
+          - button "Çıkış Yap" [ref=e46]
+    - main [ref=e48]:
+      - generic [ref=e49]:
+        - generic [ref=e50]:
+          - generic [ref=e51]:
+            - heading "Çizelgeler" [level=1] [ref=e52]
+            - paragraph [ref=e53]: Nöbet çizelgeleri
+          - button "Çizelge Oluştur" [ref=e54]:
+            - img
+            - text: Çizelge Oluştur
+        - paragraph [ref=e56]: Henüz çizelge oluşturulmamış
+  - generic [ref=e57]:
+    - img [ref=e58]
+    - combobox [ref=e67]:
+      - generic [ref=e68]: dev-admin-1
+      - img: ▼
+    - textbox [ref=e69]: dev-admin-1
+    - generic [ref=e70]: org-1
+    - button "Dev araç çubuğunu kapat" [ref=e71]: ×
+  - region "Notifications alt+T"
+  - button "Open Next.js Dev Tools" [ref=e77] [cursor=pointer]:
+    - img [ref=e78]
+  - alert [ref=e81]
+```
