@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { useSchedules, generateSchedule, publishSchedule } from "@/hooks/useApi"
+import { useSchedules, generateSchedule, publishSchedule, deleteSchedule } from "@/hooks/useApi"
 import { useAuth } from "@/hooks/useAuth"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -16,7 +16,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import { Plus, Eye, Send, Loader2 } from "lucide-react"
+import { Plus, Eye, Send, Loader2, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { format, parseISO } from "date-fns"
 import { tr } from "date-fns/locale"
@@ -87,6 +87,7 @@ export default function SchedulesPage() {
 
 function ScheduleCard({ schedule, canPublish, onView }: { schedule: { id: string; month_start: string; status: ScheduleStatus; created_at: string }; canPublish: boolean; onView: () => void }) {
   const [publishing, setPublishing] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   async function handlePublish() {
     setPublishing(true)
@@ -100,6 +101,18 @@ function ScheduleCard({ schedule, canPublish, onView }: { schedule: { id: string
     }
   }
 
+  async function handleDelete() {
+    setDeleting(true)
+    try {
+      await deleteSchedule(schedule.id)
+      toast.success("Çizelge silindi")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Hata oluştu")
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   return (
     <Card>
       <CardHeader className="pb-2">
@@ -107,7 +120,21 @@ function ScheduleCard({ schedule, canPublish, onView }: { schedule: { id: string
           <CardTitle className="text-base">
             {format(parseISO(schedule.month_start), "MMMM yyyy", { locale: tr })}
           </CardTitle>
-          <StatusBadge status={schedule.status} />
+          <div className="flex items-center gap-2">
+            <StatusBadge status={schedule.status} />
+            {canPublish && schedule.status !== "published" && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 text-destructive"
+                onClick={handleDelete}
+                disabled={deleting}
+                aria-label="Sil"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </Button>
+            )}
+          </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-3">

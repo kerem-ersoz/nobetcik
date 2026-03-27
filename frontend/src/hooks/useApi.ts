@@ -125,6 +125,11 @@ export async function publishSchedule(scheduleId: string) {
   return result
 }
 
+export async function deleteSchedule(scheduleId: string) {
+  await apiFetch(`/api/v1/schedules/${encodeURIComponent(scheduleId)}`, { method: "DELETE" })
+  await mutate("/api/v1/schedules")
+}
+
 // --- Availability ---
 export function useAvailability(doctorId: string | null) {
   return useSWR<Availability[]>(

@@ -159,6 +159,30 @@ async def get_assignments(
     return list(result.scalars().all())
 
 
+@router.delete("/{schedule_id}", status_code=204)
+async def delete_schedule(
+    schedule_id: uuid.UUID,
+    user: CurrentUser,
+    _: RequireScheduler,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    schedule = await session.get(Schedule, schedule_id)
+    if not schedule:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    if schedule.status == "published":
+        raise HTTPException(status_code=400, detail="Yayınlanmış çizelgeler silinemez")
+    # Delete assignments first (cascade), then the schedule
+    await session.execute(
+        select(Assignment).where(Assignment.schedule_id == schedule_id)
+    )
+    from sqlalchemy import delete as sa_delete
+    await session.execute(sa_delete(Assignment).where(Assignment.schedule_id == schedule_id))
+    await session.delete(schedule)
+    await session.commit()
+    record_audit(request, "delete", "schedules", str(schedule_id))
+
+
 @router.patch("/{schedule_id}/publish", response_model=ScheduleRead)
 async def publish_schedule(
     schedule_id: uuid.UUID,
