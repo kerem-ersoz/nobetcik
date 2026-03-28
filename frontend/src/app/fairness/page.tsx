@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
-import { useDoctors, useSchedules, useAssignments } from "@/hooks/useApi"
+import { useDoctors, useSchedules, useAssignments, useHolidays } from "@/hooks/useApi"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -13,12 +13,19 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { BarChart3 } from "lucide-react"
+import { BarChart3, AlertTriangle } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { parseISO, getDay } from "date-fns"
+
+function isWeekend(dateStr: string): boolean {
+  const d = getDay(parseISO(dateStr))
+  return d === 0 || d === 6
+}
 
 export default function FairnessPage() {
   const { data: doctors, isLoading: doctorsLoading } = useDoctors()
   const { data: schedules, isLoading: schedulesLoading } = useSchedules()
+  const { data: holidays } = useHolidays()
 
   // Find the latest published schedule
   const latestPublished = useMemo(() => {
@@ -32,36 +39,50 @@ export default function FairnessPage() {
 
   const isLoading = doctorsLoading || schedulesLoading || assignmentsLoading
 
-  // Compute per-doctor stats
+  // Compute per-doctor stats with weekend/holiday breakdown
+  const holidayDates = useMemo(() => {
+    const set = new Set<string>()
+    holidays?.forEach((h) => set.add(h.date))
+    return set
+  }, [holidays])
+
   const stats = useMemo(() => {
     if (!doctors || !assignments) return []
 
     const doctorNames = new Map<string, string>()
     doctors.forEach((d) => doctorNames.set(d.id, d.name))
 
-    const countMap = new Map<string, number>()
+    const countMap = new Map<string, { total: number; weekend: number; holiday: number }>()
     assignments.forEach((a) => {
-      countMap.set(a.doctor_id, (countMap.get(a.doctor_id) ?? 0) + 1)
+      const prev = countMap.get(a.doctor_id) ?? { total: 0, weekend: 0, holiday: 0 }
+      prev.total++
+      if (isWeekend(a.date)) prev.weekend++
+      if (holidayDates.has(a.date)) prev.holiday++
+      countMap.set(a.doctor_id, prev)
     })
 
-    const entries = Array.from(countMap.entries()).map(([id, count]) => ({
+    const entries = Array.from(countMap.entries()).map(([id, counts]) => ({
       id,
       name: doctorNames.get(id) ?? id.slice(0, 8),
-      count,
+      ...counts,
+      unfavorable: counts.weekend + counts.holiday,
     }))
 
-    entries.sort((a, b) => b.count - a.count)
+    entries.sort((a, b) => b.unfavorable - a.unfavorable)
 
-    const avg = entries.length > 0 ? entries.reduce((s, e) => s + e.count, 0) / entries.length : 0
-    const max = entries.length > 0 ? Math.max(...entries.map((e) => e.count)) : 0
+    const avg = entries.length > 0 ? entries.reduce((s, e) => s + e.total, 0) / entries.length : 0
+    const avgUnfav = entries.length > 0 ? entries.reduce((s, e) => s + e.unfavorable, 0) / entries.length : 0
+    const maxTotal = entries.length > 0 ? Math.max(...entries.map((e) => e.total)) : 0
 
     return entries.map((e) => ({
       ...e,
-      deviation: e.count - avg,
-      barWidth: max > 0 ? (e.count / max) * 100 : 0,
+      deviation: e.total - avg,
+      unfavDeviation: e.unfavorable - avgUnfav,
+      barWidth: maxTotal > 0 ? (e.total / maxTotal) * 100 : 0,
       avg,
+      avgUnfav,
     }))
-  }, [doctors, assignments])
+  }, [doctors, assignments, holidayDates])
 
   if (isLoading) {
     return (
@@ -88,7 +109,7 @@ export default function FairnessPage() {
       {stats.length > 0 && (
         <>
           {/* Summary cards */}
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm text-muted-foreground">Ortalama Nöbet</CardTitle>
@@ -107,6 +128,18 @@ export default function FairnessPage() {
             </Card>
             <Card>
               <CardHeader className="pb-2">
+                <CardTitle className="text-sm text-muted-foreground flex items-center gap-1">
+                  <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+                  Ort. Olumsuz Nöbet
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-2xl font-bold">{stats[0]?.avgUnfav?.toFixed(1) ?? 0}</p>
+                <p className="text-xs text-muted-foreground">Hafta sonu + tatil</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="pb-2">
                 <CardTitle className="text-sm text-muted-foreground">Doktor Sayısı</CardTitle>
               </CardHeader>
               <CardContent>
@@ -115,12 +148,67 @@ export default function FairnessPage() {
             </Card>
           </div>
 
-          {/* Bar chart (simple CSS) */}
+          {/* Unfavorable shifts breakdown */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <AlertTriangle className="h-4 w-4 text-amber-500" />
+                Olumsuz Nöbet Dağılımı
+              </CardTitle>
+              <p className="text-xs text-muted-foreground">Hafta sonu ve resmi tatil günlerindeki nöbet atamaları</p>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              {stats.map((s) => (
+                <div key={s.id} className="flex items-center gap-3">
+                  <span className="w-32 truncate text-sm">{s.name}</span>
+                  <div className="flex-1 flex items-center gap-1">
+                    {/* Weekend bar */}
+                    <div className="flex-1 h-6 bg-muted rounded overflow-hidden relative flex">
+                      <div
+                        className="h-full bg-orange-400 transition-all"
+                        style={{ width: `${s.total > 0 ? (s.weekend / s.total) * 100 : 0}%` }}
+                        title={`Hafta sonu: ${s.weekend}`}
+                      />
+                      <div
+                        className="h-full bg-red-400 transition-all"
+                        style={{ width: `${s.total > 0 ? (s.holiday / s.total) * 100 : 0}%` }}
+                        title={`Tatil: ${s.holiday}`}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs tabular-nums">
+                    <Badge variant="outline" className="border-orange-400 text-orange-700 w-10 justify-center">{s.weekend}</Badge>
+                    <Badge variant="outline" className="border-red-400 text-red-700 w-10 justify-center">{s.holiday}</Badge>
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "w-14 justify-center",
+                        s.unfavDeviation > 1 && "border-red-500 text-red-700 font-bold",
+                        s.unfavDeviation < -1 && "border-green-500 text-green-700",
+                        Math.abs(s.unfavDeviation) <= 1 && "border-muted-foreground text-muted-foreground"
+                      )}
+                    >
+                      {s.unfavDeviation > 0 ? "+" : ""}{s.unfavDeviation.toFixed(1)}
+                    </Badge>
+                  </div>
+                </div>
+              ))}
+              <div className="flex items-center gap-3 pt-2 text-xs text-muted-foreground">
+                <span className="w-32" />
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-1"><span className="h-3 w-3 rounded-sm bg-orange-400" /> Hafta sonu</div>
+                  <div className="flex items-center gap-1"><span className="h-3 w-3 rounded-sm bg-red-400" /> Resmi tatil</div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Overall distribution bar chart */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <BarChart3 className="h-4 w-4" />
-                Nöbet Dağılımı
+                Toplam Nöbet Dağılımı
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
@@ -136,7 +224,7 @@ export default function FairnessPage() {
                       style={{ width: `${s.barWidth}%` }}
                     />
                   </div>
-                  <span className="w-8 text-right text-sm font-medium">{s.count}</span>
+                  <span className="w-8 text-right text-sm font-medium">{s.total}</span>
                   <Badge
                     variant="outline"
                     className={cn(
@@ -153,13 +241,16 @@ export default function FairnessPage() {
             </CardContent>
           </Card>
 
-          {/* Table view */}
+          {/* Detailed table */}
           <div className="rounded-md border">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Doktor</TableHead>
-                  <TableHead className="text-right">Nöbet Sayısı</TableHead>
+                  <TableHead className="text-right">Toplam</TableHead>
+                  <TableHead className="text-right">Hafta Sonu</TableHead>
+                  <TableHead className="text-right">Tatil</TableHead>
+                  <TableHead className="text-right">Olumsuz</TableHead>
                   <TableHead className="text-right">Sapma</TableHead>
                 </TableRow>
               </TableHeader>
@@ -167,13 +258,22 @@ export default function FairnessPage() {
                 {stats.map((s) => (
                   <TableRow key={s.id}>
                     <TableCell className="font-medium">{s.name}</TableCell>
-                    <TableCell className="text-right">{s.count}</TableCell>
+                    <TableCell className="text-right">{s.total}</TableCell>
+                    <TableCell className="text-right">{s.weekend}</TableCell>
+                    <TableCell className="text-right">{s.holiday}</TableCell>
+                    <TableCell className={cn(
+                      "text-right font-medium",
+                      s.unfavDeviation > 1 && "text-red-600",
+                      s.unfavDeviation < -1 && "text-green-600"
+                    )}>
+                      {s.unfavorable}
+                    </TableCell>
                     <TableCell className={cn(
                       "text-right",
-                      s.deviation > 1 && "text-red-600",
-                      s.deviation < -1 && "text-amber-600"
+                      s.unfavDeviation > 1 && "text-red-600",
+                      s.unfavDeviation < -1 && "text-green-600"
                     )}>
-                      {s.deviation > 0 ? "+" : ""}{s.deviation.toFixed(1)}
+                      {s.unfavDeviation > 0 ? "+" : ""}{s.unfavDeviation.toFixed(1)}
                     </TableCell>
                   </TableRow>
                 ))}

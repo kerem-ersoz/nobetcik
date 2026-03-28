@@ -76,7 +76,7 @@ function SidebarContent({ onNavClick }: { onNavClick?: () => void }) {
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 px-4 py-4">
         <Stethoscope className="h-6 w-6 text-primary" />
-        <span className="text-lg font-bold">Nobetçik</span>
+        <span className="text-lg font-bold">Nöbetçik</span>
       </div>
       <Separator />
       <div className="flex-1 overflow-y-auto px-3 py-4">
