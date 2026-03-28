@@ -3,6 +3,15 @@
 import { useMemo, useState } from "react"
 import { useSchedule, useAssignments, useDoctors, useShiftTemplates, reoptimizeSchedule, publishSchedule } from "@/hooks/useApi"
 import { useAuth } from "@/hooks/useAuth"
+
+// Distinct colors per shift type name — add more as needed
+const SHIFT_COLORS: Record<string, string> = {
+  "Nöbet": "bg-blue-500 text-white",
+  "Yoğun Bakım Nöbeti": "bg-rose-500 text-white",
+  "Day Shift": "bg-amber-400 text-amber-900",
+  "Night Shift": "bg-indigo-500 text-white",
+  "Weekend Day": "bg-emerald-500 text-white",
+}
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -152,60 +161,104 @@ export function ScheduleDetailView({ scheduleId, onBack }: { scheduleId: string;
         </TabsList>
 
         <TabsContent value="grid">
-          <div className="overflow-x-auto rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="sticky left-0 bg-background z-10 min-w-[140px]">Doktor</TableHead>
-                  {gridData.days.map((day) => (
-                    <TableHead key={day.toISOString()} className="text-center min-w-[44px] px-1">
-                      <div className="text-xs">{format(day, "EEE", { locale: tr })}</div>
-                      <div className="text-sm font-medium">{format(day, "d")}</div>
-                    </TableHead>
-                  ))}
-                  <TableHead className="text-center min-w-[48px]">Toplam</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {doctorIds.map((doctorId) => {
+          {/* Legend */}
+          <div className="flex flex-wrap items-center gap-3 mb-3 text-xs">
+            {Array.from(gridData.templateNames.values()).map((t) => (
+              <div key={t.name} className="flex items-center gap-1.5">
+                <span className={cn(
+                  "inline-block h-3.5 w-3.5 rounded-sm",
+                  SHIFT_COLORS[t.name] ?? "bg-slate-200"
+                )} />
+                <span className="text-muted-foreground">{t.name}</span>
+              </div>
+            ))}
+            <div className="flex items-center gap-1.5">
+              <span className="inline-block h-3.5 w-3.5 rounded-sm bg-muted" />
+              <span className="text-muted-foreground">Boş</span>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-lg border">
+            <table className="w-full border-collapse text-xs">
+              <thead>
+                <tr className="border-b">
+                  <th className="sticky left-0 z-10 bg-background px-3 py-2 text-left font-semibold min-w-[150px] border-r">
+                    Doktor
+                  </th>
+                  {gridData.days.map((day) => {
+                    const dayOfWeek = day.getDay()
+                    const isWeekend = dayOfWeek === 0 || dayOfWeek === 6
+                    return (
+                      <th
+                        key={day.toISOString()}
+                        className={cn(
+                          "px-0.5 py-1.5 text-center min-w-[36px] font-medium",
+                          isWeekend && "bg-red-50"
+                        )}
+                      >
+                        <div className={cn("text-[10px] uppercase", isWeekend ? "text-red-500 font-bold" : "text-muted-foreground")}>
+                          {format(day, "EEE", { locale: tr }).slice(0, 2)}
+                        </div>
+                        <div className={cn("text-sm", isWeekend && "text-red-600 font-bold")}>{format(day, "d")}</div>
+                      </th>
+                    )
+                  })}
+                  <th className="px-2 py-1.5 text-center min-w-[40px] font-semibold border-l">Σ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {doctorIds.map((doctorId, rowIdx) => {
                   const doctorAssignments = gridData.byDoctor.get(doctorId) ?? []
                   const assignmentsByDate = new Map<string, Assignment>()
                   doctorAssignments.forEach((a) => assignmentsByDate.set(a.date, a))
                   return (
-                    <TableRow key={doctorId}>
-                      <TableCell className="sticky left-0 bg-background z-10 font-medium text-sm">
-                        {gridData.doctorNames.get(doctorId) ?? doctorId.slice(0, 8)}
-                      </TableCell>
+                    <tr key={doctorId} className={cn("border-b last:border-b-0", rowIdx % 2 === 0 ? "bg-background" : "bg-muted/30")}>
+                      <td className="sticky left-0 z-10 px-3 py-1.5 font-medium border-r whitespace-nowrap" style={{ backgroundColor: "inherit" }}>
+                        {gridData.doctorNames.get(doctorId)?.replace("Dr. ", "") ?? doctorId.slice(0, 8)}
+                      </td>
                       {gridData.days.map((day) => {
                         const dateStr = format(day, "yyyy-MM-dd")
                         const assignment = assignmentsByDate.get(dateStr)
-                        if (!assignment) return <TableCell key={dateStr} className="text-center px-1" />
+                        const dayOfWeek = day.getDay()
+                        const isWeekend = dayOfWeek === 0 || dayOfWeek === 6
+
+                        if (!assignment) {
+                          return (
+                            <td key={dateStr} className={cn("px-0.5 py-1", isWeekend && "bg-red-50/50")} />
+                          )
+                        }
+
                         const tmpl = gridData.templateNames.get(assignment.shift_template_id)
                         const isLocked = lockedAssignments.has(assignment.id)
+                        const colorClass = SHIFT_COLORS[tmpl?.name ?? ""] ?? "bg-slate-200 text-slate-700"
+
                         return (
-                          <TableCell key={dateStr} className="text-center px-1">
+                          <td key={dateStr} className={cn("px-0.5 py-1 text-center", isWeekend && "bg-red-50/50")}>
                             <button
                               onClick={() => canEdit && toggleLock(assignment.id)}
                               disabled={!canEdit}
                               className={cn(
-                                "inline-flex items-center justify-center rounded px-1 py-0.5 text-[10px] font-medium transition-colors",
-                                tmpl?.is_night ? "bg-indigo-100 text-indigo-800" : "bg-amber-100 text-amber-800",
-                                isLocked && "ring-2 ring-primary",
-                                canEdit && "cursor-pointer hover:opacity-80"
+                                "w-full h-6 rounded-sm text-[10px] font-bold tracking-tight transition-all",
+                                colorClass,
+                                isLocked && "ring-2 ring-primary ring-offset-1",
+                                canEdit && "cursor-pointer hover:brightness-90"
                               )}
+                              title={`${gridData.doctorNames.get(doctorId)} — ${tmpl?.name} — ${dateStr}`}
                             >
-                              {isLocked && <Lock className="mr-0.5 h-2.5 w-2.5" />}
-                              {tmpl?.name?.slice(0, 3) ?? "?"}
+                              {isLocked && <Lock className="inline mr-0.5 h-2.5 w-2.5" />}
+                              {tmpl?.name === "Nöbet" ? "N" : tmpl?.name?.charAt(0) ?? "?"}
                             </button>
-                          </TableCell>
+                          </td>
                         )
                       })}
-                      <TableCell className="text-center font-medium">{doctorAssignments.length}</TableCell>
-                    </TableRow>
+                      <td className="px-2 py-1.5 text-center font-bold border-l tabular-nums">
+                        {doctorAssignments.length}
+                      </td>
+                    </tr>
                   )
                 })}
-              </TableBody>
-            </Table>
+              </tbody>
+            </table>
           </div>
         </TabsContent>
 
