@@ -65,3 +65,4 @@ class SolverResult:
     solve_time_seconds: float
     num_conflicts: int
     num_branches: int
+    diagnostics: list[str] = field(default_factory=list)  # Human-readable infeasibility reasons

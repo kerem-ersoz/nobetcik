@@ -299,10 +299,10 @@ def generate_schedule_task(self, schedule_id: str, org_id: str) -> dict:  # type
                     _publish_progress(
                         redis_client,
                         schedule_id,
-                        {"stage": "failed", "reason": result.status},
+                        {"stage": "failed", "reason": result.status, "diagnostics": result.diagnostics},
                     )
 
-                return {"status": result.status, "schedule_id": schedule_id}
+                return {"status": result.status, "schedule_id": schedule_id, "diagnostics": result.diagnostics}
             finally:
                 session.close()
 
@@ -359,10 +359,10 @@ def reoptimize_schedule_task(  # type: ignore[no-untyped-def]
                     _publish_progress(
                         redis_client,
                         schedule_id,
-                        {"stage": "failed", "reason": result.status},
+                        {"stage": "failed", "reason": result.status, "diagnostics": result.diagnostics},
                     )
 
-                return {"status": result.status, "schedule_id": schedule_id}
+                return {"status": result.status, "schedule_id": schedule_id, "diagnostics": result.diagnostics}
             finally:
                 session.close()
 

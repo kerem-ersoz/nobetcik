@@ -202,9 +202,19 @@ function GenerateForm({ onClose }: { onClose: () => void }) {
             {latest?.stage === "queued" && "Sırada bekleniyor..."}
             {latest?.stage === "solving" && "Çözülüyor..."}
             {latest?.stage === "complete" && "Tamamlandı!"}
-            {latest?.stage === "failed" && `Hata: ${latest.message}`}
+            {latest?.stage === "failed" && "Çizelge oluşturulamadı"}
           </p>
         </div>
+        {latest?.stage === "failed" && latest.diagnostics && latest.diagnostics.length > 0 && (
+          <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm space-y-1">
+            <p className="font-medium text-red-800">Olası nedenler:</p>
+            <ul className="list-disc pl-5 text-red-700 space-y-0.5">
+              {latest.diagnostics.map((d, i) => (
+                <li key={i}>{d}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         {isDone && (
           <div className="flex gap-2 justify-center">
             {latest?.stage === "complete" && (

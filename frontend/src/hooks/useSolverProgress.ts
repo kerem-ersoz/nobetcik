@@ -9,6 +9,7 @@ type Stage = "queued" | "solving" | "complete" | "failed"
 interface ProgressState {
   stage: Stage
   message?: string
+  diagnostics?: string[]
 }
 
 export function useSolverProgress() {
@@ -28,7 +29,13 @@ export function useSolverProgress() {
           setLatest({ stage: "complete" })
           if (intervalRef.current) clearInterval(intervalRef.current)
         } else if (schedule.status === "failed") {
-          setLatest({ stage: "failed", message: "Çizelge oluşturulamadı" })
+          // Fetch diagnostics for the failure
+          try {
+            const diag = await apiFetch<{ diagnostics: string[] }>(`/api/v1/schedules/${id}/diagnostics`)
+            setLatest({ stage: "failed", message: "Çizelge oluşturulamadı", diagnostics: diag.diagnostics })
+          } catch {
+            setLatest({ stage: "failed", message: "Çizelge oluşturulamadı" })
+          }
           if (intervalRef.current) clearInterval(intervalRef.current)
         } else {
           setLatest({ stage: "solving" })

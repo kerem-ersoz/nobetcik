@@ -161,6 +161,71 @@ async def get_assignments(
     return list(result.scalars().all())
 
 
+@router.get("/{schedule_id}/diagnostics")
+async def get_schedule_diagnostics(
+    schedule_id: uuid.UUID,
+    user: CurrentUser,
+    session: AsyncSession = Depends(get_session),
+) -> dict:
+    """Get infeasibility diagnostics for a failed schedule."""
+    from datetime import timedelta
+    from app.models.availability import Availability
+    from app.models.doctor import Doctor
+    from app.models.shift_template import ShiftTemplate
+    from solver.engine import diagnose_infeasibility
+    from solver.types import DoctorInfo, ShiftTypeInfo, SolverContext
+
+    schedule = await session.get(Schedule, schedule_id)
+    if not schedule:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+
+    org_uuid = uuid.UUID(user.org_id)
+    month_start = schedule.month_start
+    num_days = 30  # approximate
+
+    doctors = (await session.execute(
+        select(Doctor).where(Doctor.org_id == org_uuid).where(Doctor.deleted_at.is_(None))
+    )).scalars().all()
+    templates = (await session.execute(
+        select(ShiftTemplate).where(ShiftTemplate.org_id == org_uuid)
+    )).scalars().all()
+
+    month_end = month_start + timedelta(days=num_days - 1)
+    avail_rows = (await session.execute(
+        select(Availability)
+        .where(Availability.org_id == org_uuid)
+        .where(Availability.date >= month_start)
+        .where(Availability.date <= month_end)
+        .where(Availability.status == "blocked")
+    )).scalars().all()
+
+    avail_map: dict[tuple, bool] = {}
+    for a in avail_rows:
+        day_offset = (a.date - month_start).days
+        avail_map[(a.doctor_id, day_offset)] = False
+
+    solver_doctors = [DoctorInfo(id=d.id, tags=set(d.tags or []), seniority=d.seniority) for d in doctors]
+    solver_shifts = [
+        ShiftTypeInfo(
+            id=t.id, name=t.name, is_night=t.is_night,
+            required_count=t.required_count,
+            required_tags=set(t.required_tags or []),
+            min_seniority=(t.config or {}).get("min_seniority", 0),
+        ) for t in templates
+    ]
+
+    context = SolverContext(
+        doctors=solver_doctors,
+        days=list(range(num_days)),
+        shift_types=solver_shifts,
+        availability=avail_map,
+        month_start=month_start,
+    )
+
+    reasons = diagnose_infeasibility(context)
+    return {"schedule_id": str(schedule_id), "status": schedule.status, "diagnostics": reasons}
+
+
 @router.delete("/{schedule_id}", status_code=204)
 async def delete_schedule(
     schedule_id: uuid.UUID,
