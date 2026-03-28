@@ -94,18 +94,16 @@ def min_seniority(
 def no_back_to_back(
     model: cp_model.CpModel, x: dict, context: SolverContext
 ) -> None:
-    """Doctors cannot work a night shift followed by any shift the next day."""
-    night_type_ids = [s.id for s in context.shift_types if s.is_night]
-    if not night_type_ids:
-        return
-
+    """Doctors cannot work consecutive days (24h on-call needs next day off)."""
     for d in context.doctors:
         for i in range(len(context.days) - 1):
             day = context.days[i]
             next_day = context.days[i + 1]
-            for ns in night_type_ids:
-                for s in context.shift_types:
-                    model.add(x[(d.id, day, ns)] + x[(d.id, next_day, s.id)] <= 1)
+            model.add(
+                sum(x[(d.id, day, s.id)] for s in context.shift_types)
+                + sum(x[(d.id, next_day, s.id)] for s in context.shift_types)
+                <= 1
+            )
 
 
 @register_constraint(kind="hard")

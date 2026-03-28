@@ -107,12 +107,9 @@ async def export_doctor_ical(
 
     for assignment, schedule, template in rows:
         dt_start = datetime.combine(assignment.date, datetime.min.time())
-        if template.is_night:
-            dt_start = dt_start.replace(hour=17)
-            dt_end = dt_start + timedelta(hours=16)
-        else:
-            dt_start = dt_start.replace(hour=8)
-            dt_end = dt_start + timedelta(hours=9)
+        # 24h on-call: starts 08:00, ends 08:00 next day
+        dt_start = dt_start.replace(hour=8)
+        dt_end = dt_start + timedelta(hours=24)
 
         uid = f"{assignment.id}@nobetcik.com"
         cal_lines.extend([

@@ -48,9 +48,15 @@ DOCTOR_NAMES_B = [
 def _make_doctors(names: list[str], org_id: uuid.UUID) -> list[Doctor]:
     doctors = []
     for i, name in enumerate(names):
-        tags = [TAGS_POOL[i % len(TAGS_POOL)]]
+        tags: list[str] = []
+        # ~half the doctors are ICU-certified (needed for ICU shift coverage)
+        if i % 2 == 0:
+            tags.append("ICU-certified")
         if i % 3 == 0:
             tags.append("senior")
+        # Add specialty tags
+        specialty = TAGS_POOL[2 + (i % 4)]  # ER-trained, pediatrics, surgery, cardiology
+        tags.append(specialty)
         doctors.append(
             Doctor(
                 id=uuid.uuid5(org_id, name),
@@ -70,27 +76,19 @@ def _make_shift_templates(org_id: uuid.UUID) -> list[ShiftTemplate]:
     return [
         ShiftTemplate(
             org_id=org_id,
-            name="Day Shift",
-            description="08:00 - 17:00",
-            is_night=False,
-            required_count=2,
-            required_tags=None,
-        ),
-        ShiftTemplate(
-            org_id=org_id,
-            name="Night Shift",
-            description="17:00 - 08:00",
-            is_night=True,
-            required_count=2,
-            required_tags=None,
-        ),
-        ShiftTemplate(
-            org_id=org_id,
-            name="Weekend Day",
-            description="08:00 - 20:00 (weekends)",
+            name="Nöbet",
+            description="24 saat nöbet",
             is_night=False,
             required_count=1,
-            required_tags=["senior"],
+            required_tags=None,
+        ),
+        ShiftTemplate(
+            org_id=org_id,
+            name="Yoğun Bakım Nöbeti",
+            description="24 saat yoğun bakım nöbeti",
+            is_night=False,
+            required_count=1,
+            required_tags=["ICU-certified"],
         ),
     ]
 

@@ -49,7 +49,7 @@ class SolverContext:
     fairness_weights: dict[uuid.UUID, dict[str, int]] = field(
         default_factory=dict
     )  # {doctor_id: {"weekend": N, "night": N, "holiday": N}}
-    max_shifts_per_week: int = 5
+    max_shifts_per_week: int = 3  # 24h on-call + mandatory rest day = max 3/week
     max_solve_time_seconds: float = 10.0
     num_workers: int = 4
     debug: bool = False
