@@ -33,8 +33,14 @@ export function useSolverProgress() {
         } else {
           setLatest({ stage: "solving" })
         }
-      } catch {
-        // Keep polling on transient errors
+      } catch (err) {
+        // Stop polling on 404 (schedule deleted) or persistent errors
+        const msg = err instanceof Error ? err.message : ""
+        if (msg.includes("404") || msg.includes("not found")) {
+          setLatest({ stage: "failed", message: "Çizelge bulunamadı" })
+          if (intervalRef.current) clearInterval(intervalRef.current)
+        }
+        // Otherwise keep polling on transient errors
       }
     }, 1000)
 

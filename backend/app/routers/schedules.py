@@ -173,9 +173,15 @@ async def delete_schedule(
     if not schedule:
         raise HTTPException(status_code=404, detail="Schedule not found")
     from sqlalchemy import delete as sa_delete
+    from app.models.schedule_history import ScheduleHistory
     await session.execute(sa_delete(Assignment).where(Assignment.schedule_id == schedule_id))
-    await session.delete(schedule)
-    await session.commit()
+    await session.execute(sa_delete(ScheduleHistory).where(ScheduleHistory.schedule_id == schedule_id))
+    try:
+        await session.delete(schedule)
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        raise HTTPException(status_code=409, detail="Çizelge silinemedi")
     record_audit(request, "delete", "schedules", str(schedule_id))
 
 

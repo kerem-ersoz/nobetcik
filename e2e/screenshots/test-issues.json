@@ -1,0 +1,42 @@
+[
+  {
+    "page": "http://localhost:3000/schedules/",
+    "type": "error",
+    "message": "Console: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — "
+  },
+  {
+    "page": "http://localhost:3000/schedules/",
+    "type": "error",
+    "message": "Console: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — "
+  },
+  {
+    "page": "http://localhost:3000/schedules/",
+    "type": "error",
+    "message": "Console: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — "
+  },
+  {
+    "page": "http://localhost:3000/schedules/",
+    "type": "error",
+    "message": "Console: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — "
+  },
+  {
+    "page": "http://localhost:3000/schedules/",
+    "type": "error",
+    "message": "Console: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — "
+  },
+  {
+    "page": "http://localhost:3000/schedules/",
+    "type": "error",
+    "message": "Console: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — "
+  },
+  {
+    "page": "http://localhost:3000/schedules/",
+    "type": "error",
+    "message": "Console: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — "
+  },
+  {
+    "page": "http://localhost:3000/schedules/",
+    "type": "error",
+    "message": "Console: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — "
+  }
+]
