@@ -1,8 +1,9 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { useSchedule, useAssignments, useDoctors, useShiftTemplates, reoptimizeSchedule, publishSchedule } from "@/hooks/useApi"
+import { useSchedule, useAssignments, useDoctors, useShiftTemplates, reoptimizeSchedule, publishSchedule, createAssignment, deleteAssignment } from "@/hooks/useApi"
 import { useAuth } from "@/hooks/useAuth"
+import { mutate } from "swr"
 
 // Distinct colors per shift type name — add more as needed
 const SHIFT_COLORS: Record<string, string> = {
@@ -17,6 +18,13 @@ import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
   Table,
   TableBody,
   TableCell,
@@ -25,7 +33,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Lock, RefreshCw, Send, Loader2, ArrowLeft } from "lucide-react"
+import { Lock, RefreshCw, Send, Loader2, ArrowLeft, Plus, X } from "lucide-react"
 import { toast } from "sonner"
 import { format, parseISO, eachDayOfInterval, startOfMonth, endOfMonth } from "date-fns"
 import { tr } from "date-fns/locale"
@@ -43,6 +51,9 @@ export function ScheduleDetailView({ scheduleId, onBack }: { scheduleId: string;
   const [lockedAssignments, setLockedAssignments] = useState<Set<string>>(new Set())
   const [reoptimizing, setReoptimizing] = useState(false)
   const [publishing, setPublishing] = useState(false)
+  // Cell editing state: { doctorId, dateStr } for the cell being edited
+  const [editingCell, setEditingCell] = useState<{ doctorId: string; dateStr: string } | null>(null)
+  const [selectedShiftType, setSelectedShiftType] = useState<string>("")
 
   const isLoading = scheduleLoading || assignmentsLoading
 
@@ -103,6 +114,26 @@ export function ScheduleDetailView({ scheduleId, onBack }: { scheduleId: string;
       toast.error(err instanceof Error ? err.message : "Hata oluştu")
     } finally {
       setPublishing(false)
+    }
+  }
+
+  async function handleRemoveAssignment(assignmentId: string) {
+    try {
+      await deleteAssignment(assignmentId, scheduleId)
+      toast.success("Atama silindi")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Hata oluştu")
+    }
+  }
+
+  async function handleAddAssignment(doctorId: string, dateStr: string, shiftTypeId: string) {
+    try {
+      await createAssignment(scheduleId, { doctor_id: doctorId, shift_template_id: shiftTypeId, date: dateStr })
+      toast.success("Atama eklendi")
+      setEditingCell(null)
+      setSelectedShiftType("")
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Hata oluştu")
     }
   }
 
@@ -221,19 +252,52 @@ export function ScheduleDetailView({ scheduleId, onBack }: { scheduleId: string;
                         const assignment = assignmentsByDate.get(dateStr)
                         const dayOfWeek = day.getDay()
                         const isWeekend = dayOfWeek === 0 || dayOfWeek === 6
+                        const isEditing = editingCell?.doctorId === doctorId && editingCell?.dateStr === dateStr
 
+                        // Empty cell — click to add assignment (draft only)
                         if (!assignment) {
+                          if (isEditing && canEdit) {
+                            return (
+                              <td key={dateStr} className={cn("px-0.5 py-1", isWeekend && "bg-red-50/50")}>
+                                <select
+                                  className="w-full h-6 text-[9px] rounded border bg-background px-0.5"
+                                  value={selectedShiftType}
+                                  onChange={(e) => {
+                                    if (e.target.value) handleAddAssignment(doctorId, dateStr, e.target.value)
+                                  }}
+                                  autoFocus
+                                  onBlur={() => { setEditingCell(null); setSelectedShiftType("") }}
+                                >
+                                  <option value="">Seç</option>
+                                  {templates?.map((t) => (
+                                    <option key={t.id} value={t.id}>{t.name.slice(0, 8)}</option>
+                                  ))}
+                                </select>
+                              </td>
+                            )
+                          }
                           return (
-                            <td key={dateStr} className={cn("px-0.5 py-1", isWeekend && "bg-red-50/50")} />
+                            <td
+                              key={dateStr}
+                              className={cn("px-0.5 py-1", isWeekend && "bg-red-50/50", canEdit && "cursor-pointer hover:bg-blue-50")}
+                              onClick={() => canEdit && setEditingCell({ doctorId, dateStr })}
+                            >
+                              {canEdit && (
+                                <div className="w-full h-6 rounded-sm border border-dashed border-transparent hover:border-blue-300 flex items-center justify-center opacity-0 hover:opacity-40 transition-opacity">
+                                  <Plus className="h-3 w-3 text-blue-400" />
+                                </div>
+                              )}
+                            </td>
                           )
                         }
 
+                        // Assigned cell
                         const tmpl = gridData.templateNames.get(assignment.shift_template_id)
                         const isLocked = lockedAssignments.has(assignment.id)
                         const colorClass = SHIFT_COLORS[tmpl?.name ?? ""] ?? "bg-slate-200 text-slate-700"
 
                         return (
-                          <td key={dateStr} className={cn("px-0.5 py-1 text-center", isWeekend && "bg-red-50/50")}>
+                          <td key={dateStr} className={cn("px-0.5 py-1 text-center group/cell relative", isWeekend && "bg-red-50/50")}>
                             <button
                               onClick={() => canEdit && toggleLock(assignment.id)}
                               disabled={!canEdit}
@@ -248,6 +312,15 @@ export function ScheduleDetailView({ scheduleId, onBack }: { scheduleId: string;
                               {isLocked && <Lock className="inline mr-0.5 h-2.5 w-2.5" />}
                               {tmpl?.name === "Nöbet" ? "N" : tmpl?.name?.charAt(0) ?? "?"}
                             </button>
+                            {canEdit && (
+                              <button
+                                onClick={(e) => { e.stopPropagation(); handleRemoveAssignment(assignment.id) }}
+                                className="absolute -top-1 -right-1 h-3.5 w-3.5 rounded-full bg-destructive text-destructive-foreground opacity-0 group-hover/cell:opacity-100 transition-opacity flex items-center justify-center"
+                                title="Atamayı sil"
+                              >
+                                <X className="h-2.5 w-2.5" />
+                              </button>
+                            )}
                           </td>
                         )
                       })}

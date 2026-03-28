@@ -28,6 +28,18 @@ class ScheduleGenerateRequest(BaseModel):
     month_start: date
 
 
+class AssignmentCreate(BaseModel):
+    schedule_id: uuid.UUID
+    doctor_id: uuid.UUID
+    shift_template_id: uuid.UUID
+    date: date
+
+
+class AssignmentUpdate(BaseModel):
+    doctor_id: uuid.UUID | None = None
+    shift_template_id: uuid.UUID | None = None
+
+
 class ScheduleGenerateResponse(BaseModel):
     schedule: ScheduleRead
     progress_url: str

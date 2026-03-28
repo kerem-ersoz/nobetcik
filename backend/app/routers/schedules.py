@@ -14,7 +14,9 @@ from app.middleware.audit import record_audit
 from app.models.holiday import Holiday
 from app.models.schedule import Assignment, Schedule
 from app.schemas.schedule import (
+    AssignmentCreate,
     AssignmentRead,
+    AssignmentUpdate,
     ScheduleGenerateRequest,
     ScheduleGenerateResponse,
     ScheduleRead,
@@ -170,17 +172,89 @@ async def delete_schedule(
     schedule = await session.get(Schedule, schedule_id)
     if not schedule:
         raise HTTPException(status_code=404, detail="Schedule not found")
-    if schedule.status == "published":
-        raise HTTPException(status_code=400, detail="Yayınlanmış çizelgeler silinemez")
-    # Delete assignments first (cascade), then the schedule
-    await session.execute(
-        select(Assignment).where(Assignment.schedule_id == schedule_id)
-    )
     from sqlalchemy import delete as sa_delete
     await session.execute(sa_delete(Assignment).where(Assignment.schedule_id == schedule_id))
     await session.delete(schedule)
     await session.commit()
     record_audit(request, "delete", "schedules", str(schedule_id))
+
+
+# ---------------------------------------------------------------------------
+# Assignment CRUD (manual edits on draft schedules)
+# ---------------------------------------------------------------------------
+
+
+@router.post("/{schedule_id}/assignments", response_model=AssignmentRead)
+async def create_assignment(
+    schedule_id: uuid.UUID,
+    body: AssignmentCreate,
+    user: CurrentUser,
+    _: RequireScheduler,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> Assignment:
+    schedule = await session.get(Schedule, schedule_id)
+    if not schedule:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    if schedule.status != "draft":
+        raise HTTPException(status_code=400, detail="Sadece taslak çizelgelerde atama yapılabilir")
+    assignment = Assignment(
+        org_id=uuid.UUID(user.org_id),
+        schedule_id=schedule_id,
+        doctor_id=body.doctor_id,
+        shift_template_id=body.shift_template_id,
+        date=body.date,
+        is_manual_override=True,
+    )
+    session.add(assignment)
+    await session.commit()
+    await session.refresh(assignment)
+    record_audit(request, "create", "assignments", str(assignment.id))
+    return assignment
+
+
+@router.patch("/assignments/{assignment_id}", response_model=AssignmentRead)
+async def update_assignment(
+    assignment_id: uuid.UUID,
+    body: AssignmentUpdate,
+    user: CurrentUser,
+    _: RequireScheduler,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> Assignment:
+    assignment = await session.get(Assignment, assignment_id)
+    if not assignment:
+        raise HTTPException(status_code=404, detail="Assignment not found")
+    schedule = await session.get(Schedule, assignment.schedule_id)
+    if schedule and schedule.status != "draft":
+        raise HTTPException(status_code=400, detail="Sadece taslak çizelgelerde değişiklik yapılabilir")
+    update_data = body.model_dump(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(assignment, field, value)
+    assignment.is_manual_override = True
+    await session.commit()
+    await session.refresh(assignment)
+    record_audit(request, "update", "assignments", str(assignment_id))
+    return assignment
+
+
+@router.delete("/assignments/{assignment_id}", status_code=204)
+async def delete_assignment(
+    assignment_id: uuid.UUID,
+    user: CurrentUser,
+    _: RequireScheduler,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> None:
+    assignment = await session.get(Assignment, assignment_id)
+    if not assignment:
+        raise HTTPException(status_code=404, detail="Assignment not found")
+    schedule = await session.get(Schedule, assignment.schedule_id)
+    if schedule and schedule.status != "draft":
+        raise HTTPException(status_code=400, detail="Sadece taslak çizelgelerde silme yapılabilir")
+    await session.delete(assignment)
+    await session.commit()
+    record_audit(request, "delete", "assignments", str(assignment_id))
 
 
 @router.patch("/{schedule_id}/publish", response_model=ScheduleRead)

@@ -122,7 +122,7 @@ function ScheduleCard({ schedule, canPublish, onView }: { schedule: { id: string
           </CardTitle>
           <div className="flex items-center gap-2">
             <StatusBadge status={schedule.status} />
-            {canPublish && schedule.status !== "published" && (
+            {canPublish && (
               <Button
                 variant="ghost"
                 size="icon"

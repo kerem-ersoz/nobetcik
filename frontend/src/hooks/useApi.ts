@@ -130,6 +130,29 @@ export async function deleteSchedule(scheduleId: string) {
   await mutate("/api/v1/schedules")
 }
 
+// --- Assignment CRUD ---
+export async function createAssignment(scheduleId: string, data: { doctor_id: string; shift_template_id: string; date: string }) {
+  const result = await apiFetch<Assignment>(`/api/v1/schedules/${encodeURIComponent(scheduleId)}/assignments`, {
+    method: "POST",
+    body: JSON.stringify({ schedule_id: scheduleId, ...data }),
+  })
+  await mutate(`/api/v1/schedules/${scheduleId}/assignments`)
+  return result
+}
+
+export async function updateAssignment(assignmentId: string, data: { doctor_id?: string; shift_template_id?: string }) {
+  const result = await apiFetch<Assignment>(`/api/v1/schedules/assignments/${encodeURIComponent(assignmentId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  })
+  return result
+}
+
+export async function deleteAssignment(assignmentId: string, scheduleId: string) {
+  await apiFetch(`/api/v1/schedules/assignments/${encodeURIComponent(assignmentId)}`, { method: "DELETE" })
+  await mutate(`/api/v1/schedules/${scheduleId}/assignments`)
+}
+
 // --- Availability ---
 export function useAvailability(doctorId: string | null) {
   return useSWR<Availability[]>(
